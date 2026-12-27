@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS users(id uuid PRIMARY KEY, token text UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS inventory(store_id text, product_id text, available int NOT NULL CHECK(available>=0), version bigint NOT NULL DEFAULT 0, PRIMARY KEY(store_id,product_id));
+CREATE TABLE IF NOT EXISTS reservations(id uuid PRIMARY KEY, user_id uuid NOT NULL, store_id text NOT NULL, product_id text NOT NULL, qty int NOT NULL CHECK(qty>0), status text NOT NULL CHECK(status IN ('HELD','CONFIRMED','RELEASED','EXPIRED')), expires_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS res_exp ON reservations(expires_at) WHERE status='HELD';
+CREATE TABLE IF NOT EXISTS orders(id uuid PRIMARY KEY, user_id uuid NOT NULL, reservation_id uuid UNIQUE NOT NULL REFERENCES reservations(id), idem text NOT NULL, status text NOT NULL CHECK(status IN ('PENDING','CONFIRMED','FAILED','EXPIRED')), UNIQUE(user_id,idem));
+CREATE TABLE IF NOT EXISTS payments(order_id uuid PRIMARY KEY REFERENCES orders(id), status text NOT NULL, provider_ref text UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS outbox(id uuid PRIMARY KEY, type text NOT NULL, payload jsonb NOT NULL, correlation text NOT NULL, created_at timestamptz DEFAULT now(), published boolean DEFAULT false);
+CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(created_at) WHERE NOT published;
+CREATE TABLE IF NOT EXISTS inbox(consumer text, event_id uuid, PRIMARY KEY(consumer,event_id));
+CREATE TABLE IF NOT EXISTS catalog(store_id text, product_id text, available int NOT NULL, version bigint NOT NULL, PRIMARY KEY(store_id,product_id));
+CREATE TABLE IF NOT EXISTS notifications(order_id uuid PRIMARY KEY, status text NOT NULL);

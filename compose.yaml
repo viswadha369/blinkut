@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: blinkut
+      POSTGRES_DB: blinkut
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d blinkut]
+      interval: 2s
+      retries: 30
+  broker:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: blinkut
+      RABBITMQ_DEFAULT_PASS: blinkut
+    healthcheck:
+      test: [CMD, rabbitmq-diagnostics, -q, ping]
+      interval: 5s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+  api:
+    build: .
+    environment: &env
+      DATABASE_URL: postgresql://postgres:blinkut@db:5432/blinkut
+      REDIS_URL: redis://redis:6379/0
+      AMQP_URL: amqp://blinkut:blinkut@broker:5672/%2F
+      EVAL_ENABLED: 'true'
+      WEBHOOK_SECRET: whsec_aiopen_r2_test
+      WEBHOOK_URL: http://api:8000/api/payments/webhook
+    ports: ['8000:8000']
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+      broker: {condition: service_healthy}
+  worker:
+    build: .
+    command: [python, worker.py]
+    environment: *env
+    depends_on:
+      api: {condition: service_started}
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes: ['./prometheus.yaml:/etc/prometheus/prometheus.yml:ro']
+    ports: ['9090:9090']
